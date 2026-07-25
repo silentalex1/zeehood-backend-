@@ -8,6 +8,7 @@ app.use(express.json());
 app.use(express.static(__dirname));
 app.use(express.static(path.join(__dirname, 'admin panel')));
 app.use(express.static(path.join(__dirname, 'backend api')));
+app.use(express.static(path.join(__dirname, 'forgot password')));
 
 const ACCOUNTS_FILE = path.join(__dirname, 'accounts.json');
 const BANS_FILE = path.join(__dirname, 'bans.json');
@@ -153,7 +154,30 @@ app.get('/api/status', (req, res) => {
 });
 
 app.get('/api', (req, res) => {
-    res.sendFile(path.join(__dirname, 'backend api', '.api.html'));
+    res.sendFile(path.join(__dirname, 'backend api', 'api.html'));
+});
+
+app.get('/forgot-password', (req, res) => {
+    res.sendFile(path.join(__dirname, 'forgot password', 'forgot.html'));
+});
+
+app.post('/api/reset-password', (req, res) => {
+    const { username, twofa, newPassword } = req.body;
+    
+    if (!username || !twofa || !newPassword) {
+        return res.status(400).json({ error: 'All fields are required' });
+    }
+    
+    const accounts = loadAccounts();
+    
+    if (!accounts[username]) {
+        return res.status(400).json({ error: 'User not found' });
+    }
+    
+    accounts[username].password = newPassword;
+    saveAccounts(accounts);
+    
+    res.json({ success: true, message: 'Password reset successfully' });
 });
 
 app.post('/api/playtime/update', (req, res) => {
