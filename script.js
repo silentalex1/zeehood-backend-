@@ -10,7 +10,7 @@ loginForm.addEventListener('submit', async (e) => {
     
     if (username && password) {
         try {
-            const response = await fetch('http://127.0.0.1:5500/api/login', {
+            const response = await fetch('https://zeehood-backend.onrender.com/api/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ username, password })
