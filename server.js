@@ -1,9 +1,14 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const cors = require('cors');
 const app = express();
 const PORT = 5500;
 
+app.use(cors({
+    origin: ['https://zeehoodd.xyz', 'https://zeehood-backend.onrender.com', 'http://127.0.0.1:5500'],
+    credentials: true
+}));
 app.use(express.json());
 app.use(express.static(__dirname));
 app.use(express.static(path.join(__dirname, 'admin panel')));
