@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Forgot Password</title>
+    <link rel="stylesheet" href="forgot.css">
+</head>
+<body>
+    <div class="container" id="resetForm">
+        <h1>Reset Password</h1>
+        <input type="text" id="username" placeholder="Enter the username">
+        <input type="text" id="twofa" placeholder="Enter 2fa code">
+        <input type="password" id="newPassword" placeholder="New Password">
+        <button id="resetBtn">Reset password.</button>
+    </div>
+    <div class="container" id="successMessage" style="display: none;">
+        <h1>Password resetted!</h1>
+        <p>you may login <a href="/">here</a>.</p>
+    </div>
+    <script src="forgot.js"></script>
+</body>
+</html>
