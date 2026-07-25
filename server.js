@@ -48,6 +48,9 @@ let gameInfoData = {
     playing: 0
 };
 
+let playtimeData = {};
+let activePlayers = [];
+
 app.post('/api/create-account', (req, res) => {
     const { username, password } = req.body;
     
@@ -142,6 +145,56 @@ app.get('/api/game-info', (req, res) => {
 app.get('/api/recent-bans', (req, res) => {
     const bans = loadBans();
     res.json({ bans: bans.bans.slice(-10) });
+});
+
+app.get('/api/status', (req, res) => {
+    res.json({ enabled: true });
+});
+
+app.get('/api', (req, res) => {
+    res.sendFile(path.join(__dirname, 'backend api', '.api.html'));
+});
+
+app.post('/api/playtime/update', (req, res) => {
+    const data = req.body;
+    if (data) {
+        playtimeData = { ...playtimeData, ...data };
+        activePlayers = Object.values(data).map(p => ({
+            username: p.username,
+            playtime: p.playtime_formatted
+        }));
+    }
+    res.json({ status: 'success' });
+});
+
+app.get('/api/active-players', (req, res) => {
+    res.json({ players: activePlayers });
+});
+
+app.post('/api/playtime', (req, res) => {
+    const { roblox_username } = req.body;
+    if (roblox_username) {
+        for (const [userId, data] of Object.entries(playtimeData)) {
+            if (data.username === roblox_username) {
+                return res.json({
+                    playtime: data.playtime_formatted,
+                    seconds: data.playtime_seconds,
+                    active: true
+                });
+            }
+        }
+    }
+    res.json({ playtime: null, active: false });
+});
+
+app.post('/api/player-count/update', (req, res) => {
+    const { universe_id, current_players, max_players, status } = req.body;
+    playerCountData = {
+        current_players: current_players || playerCountData.current_players,
+        max_players: max_players || playerCountData.max_players,
+        status: status || playerCountData.status
+    };
+    res.json({ status: 'success' });
 });
 
 app.post('/api/roblox/events', (req, res) => {
