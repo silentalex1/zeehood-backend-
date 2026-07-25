@@ -7,6 +7,7 @@ const PORT = 5500;
 app.use(express.json());
 app.use(express.static(__dirname));
 app.use(express.static(path.join(__dirname, 'admin panel')));
+app.use(express.static(path.join(__dirname, 'backend api')));
 
 const ACCOUNTS_FILE = path.join(__dirname, 'accounts.json');
 const BANS_FILE = path.join(__dirname, 'bans.json');
