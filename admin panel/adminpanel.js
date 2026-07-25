@@ -1,4 +1,4 @@
-const API_URL = "http://127.0.0.1:5500/api";
+const API_URL = "https://zeehood-backend.onrender.com/api";
 
 if (!localStorage.getItem('adminToken')) {
     window.location.href = '/';
