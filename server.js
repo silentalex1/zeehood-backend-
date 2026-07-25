@@ -209,31 +209,80 @@ app.post('/api/reset-password', (req, res) => {
 
 app.post('/api/playtime/update', (req, res) => {
     const data = req.body;
-    if (data) {
-        playtimeData = { ...playtimeData, ...data };
-        activePlayers = Object.values(data).map(p => ({
-            username: p.username,
-            playtime: p.playtime_formatted
-        }));
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+        const now = Math.floor(Date.now() / 1000);
+        for (const [userId, entry] of Object.entries(data)) {
+            if (!entry || typeof entry !== 'object') continue;
+            const incoming = Number(entry.playtime_seconds) || 0;
+            const existing = playtimeData[userId];
+            const existingSeconds = existing ? (Number(existing.playtime_seconds) || 0) : 0;
+            if (!existing || incoming >= existingSeconds) {
+                playtimeData[userId] = {
+                    ...existing,
+                    ...entry,
+                    playtime_seconds: Math.max(incoming, existingSeconds),
+                    playtime_formatted: entry.playtime_formatted || existing?.playtime_formatted || '0s',
+                    last_seen: entry.last_seen || now
+                };
+            } else if (existing) {
+                playtimeData[userId] = {
+                    ...existing,
+                    username: entry.username || existing.username,
+                    display_name: entry.display_name || existing.display_name,
+                    last_seen: entry.last_seen || now,
+                    server_job_id: entry.server_job_id || existing.server_job_id
+                };
+            }
+        }
+        const STALE_SECONDS = 45;
+        activePlayers = Object.entries(playtimeData)
+            .filter(([, p]) => p && (now - (Number(p.last_seen) || 0)) <= STALE_SECONDS)
+            .map(([userId, p]) => ({
+                userId,
+                username: p.username,
+                display_name: p.display_name || p.username,
+                playtime: p.playtime_formatted,
+                playtime_seconds: p.playtime_seconds,
+                session_seconds: p.session_seconds || 0,
+                last_seen: p.last_seen
+            }));
     }
-    res.json({ status: 'success' });
+    res.json({ status: 'success', players: activePlayers.length });
 });
 
 app.get('/api/active-players', (req, res) => {
-    res.json({ players: activePlayers });
+    const now = Math.floor(Date.now() / 1000);
+    const STALE_SECONDS = 45;
+    const players = Object.entries(playtimeData)
+        .filter(([, p]) => p && (now - (Number(p.last_seen) || 0)) <= STALE_SECONDS)
+        .map(([userId, p]) => ({
+            userId,
+            username: p.username,
+            display_name: p.display_name || p.username,
+            playtime: p.playtime_formatted,
+            playtime_seconds: p.playtime_seconds,
+            session_seconds: p.session_seconds || 0,
+            last_seen: p.last_seen
+        }));
+    activePlayers = players;
+    res.json({ players });
 });
 
 app.post('/api/playtime', (req, res) => {
-    const { roblox_username } = req.body;
-    if (roblox_username) {
-        for (const [userId, data] of Object.entries(playtimeData)) {
-            if (data.username === roblox_username) {
-                return res.json({
-                    playtime: data.playtime_formatted,
-                    seconds: data.playtime_seconds,
-                    active: true
-                });
-            }
+    const { roblox_username, roblox_user } = req.body || {};
+    const now = Math.floor(Date.now() / 1000);
+    for (const [userId, data] of Object.entries(playtimeData)) {
+        const nameMatch = roblox_username && data.username === roblox_username;
+        const idMatch = roblox_user && String(userId) === String(roblox_user);
+        if (nameMatch || idMatch) {
+            const active = (now - (Number(data.last_seen) || 0)) <= 45;
+            return res.json({
+                playtime: data.playtime_formatted,
+                seconds: data.playtime_seconds,
+                session_seconds: data.session_seconds || 0,
+                active,
+                userId
+            });
         }
     }
     res.json({ playtime: null, active: false });
