@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const cors = require('cors');
 const app = express();
-const PORT = 5500;
+const PORT = process.env.PORT || 5500;
 
 app.use(cors({
     origin: ['https://zeehoodd.xyz', 'https://zeehood-backend.onrender.com', 'http://127.0.0.1:5500'],
@@ -19,25 +19,47 @@ const ACCOUNTS_FILE = path.join(__dirname, 'accounts.json');
 const BANS_FILE = path.join(__dirname, 'bans.json');
 
 function loadAccounts() {
-    if (fs.existsSync(ACCOUNTS_FILE)) {
-        return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8'));
+    try {
+        if (fs.existsSync(ACCOUNTS_FILE)) {
+            const data = fs.readFileSync(ACCOUNTS_FILE, 'utf8');
+            if (data.trim()) {
+                return JSON.parse(data);
+            }
+        }
+    } catch (error) {
+        console.error('Error loading accounts:', error);
     }
     return {};
 }
 
 function saveAccounts(accounts) {
-    fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(accounts, null, 2));
+    try {
+        fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(accounts, null, 2));
+    } catch (error) {
+        console.error('Error saving accounts:', error);
+    }
 }
 
 function loadBans() {
-    if (fs.existsSync(BANS_FILE)) {
-        return JSON.parse(fs.readFileSync(BANS_FILE, 'utf8'));
+    try {
+        if (fs.existsSync(BANS_FILE)) {
+            const data = fs.readFileSync(BANS_FILE, 'utf8');
+            if (data.trim()) {
+                return JSON.parse(data);
+            }
+        }
+    } catch (error) {
+        console.error('Error loading bans:', error);
     }
     return { bans: [] };
 }
 
 function saveBans(bans) {
-    fs.writeFileSync(BANS_FILE, JSON.stringify(bans, null, 2));
+    try {
+        fs.writeFileSync(BANS_FILE, JSON.stringify(bans, null, 2));
+    } catch (error) {
+        console.error('Error saving bans:', error);
+    }
 }
 
 let playerCountData = {
