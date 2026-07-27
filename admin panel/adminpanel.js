@@ -37,6 +37,55 @@ function showSection(sectionName) {
     if (sectionName === 'banned-users') {
         fetchBannedUsers();
     }
+    if (sectionName === 'active-players') {
+        fetchActivePlayers();
+    }
+}
+
+function renderPlayersList(containerId, players) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+
+    if (!players || players.length === 0) {
+        el.innerHTML = `
+            <div class="p-8 text-center flex flex-col items-center justify-center">
+                <div class="w-12 h-12 bg-gray-800/50 rounded-full flex items-center justify-center mb-3">
+                    <svg class="w-6 h-6 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                </div>
+                <p class="text-sm text-gray-400 font-medium">No players online</p>
+            </div>
+        `;
+        return;
+    }
+
+    el.innerHTML = players.map(p => `
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center p-4 hover:bg-gray-800/30 transition-colors gap-3">
+            <div class="flex flex-col min-w-0">
+                <span class="text-sm font-semibold text-gray-200 truncate">${p.display_name || p.username || 'Unknown'}</span>
+                <span class="text-xs text-gray-500 mt-1">@${p.username || 'unknown'} · ID ${p.userId || '—'}</span>
+            </div>
+            <div class="flex flex-col sm:items-end gap-1 w-full sm:w-auto">
+                <span class="text-sm font-semibold text-indigo-400">${p.playtime || '0s'}</span>
+                <span class="text-xs text-gray-500">Session ${p.session_formatted || '0s'}</span>
+            </div>
+        </div>
+    `).join('');
+}
+
+async function fetchActivePlayers() {
+    try {
+        const response = await fetch(`${API_URL}/active-players`);
+        const data = await response.json();
+        const players = data.players || [];
+        const badge = document.getElementById('livePlayerBadge');
+        if (badge) badge.textContent = `${players.length} online`;
+        renderPlayersList('dashboardPlayersList', players);
+        renderPlayersList('activePlayersList', players);
+        const current = document.getElementById('currentPlayers');
+        if (current) current.textContent = players.length;
+    } catch (error) {
+        console.error(error);
+    }
 }
 
 async function fetchPlayerCount() {
@@ -211,7 +260,9 @@ function logout() {
 document.addEventListener('DOMContentLoaded', () => {
     fetchPlayerCount();
     fetchGameInfo();
+    fetchActivePlayers();
 
     setInterval(fetchPlayerCount, 10000);
     setInterval(fetchGameInfo, 30000);
+    setInterval(fetchActivePlayers, 5000);
 });

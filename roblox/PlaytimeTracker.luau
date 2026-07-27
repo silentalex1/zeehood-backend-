@@ -64,6 +64,23 @@ local function snapshot(player)
 	return live
 end
 
+local function entryFor(player, session, now, online)
+	local seconds = math.floor((session.baseSeconds + (os.clock() - session.startedAt)) + 0.5)
+	if session._finalSeconds then
+		seconds = session._finalSeconds
+	end
+	return {
+		username = player.Name,
+		display_name = player.DisplayName,
+		playtime_seconds = seconds,
+		playtime_formatted = formatTime(seconds),
+		session_seconds = math.max(0, now - session.joinUnix),
+		last_seen = if online then now else 0,
+		online = online == true,
+		server_job_id = game.JobId,
+	}
+end
+
 local function loadPlayer(player)
 	if sessions[player] then
 		return
@@ -82,7 +99,7 @@ end
 
 local function savePlayer(player)
 	if not sessions[player] then
-		return
+		return 0
 	end
 
 	local seconds = snapshot(player)
@@ -93,35 +110,12 @@ local function savePlayer(player)
 			return math.max(readStoredSeconds(old), seconds)
 		end)
 	end)
+
+	return seconds
 end
 
-local function buildPayload()
-	local payload = {}
-	local count = 0
-	local now = os.time()
-
-	for player, session in pairs(sessions) do
-		if player.Parent then
-			local seconds = math.floor(getLiveSeconds(player) + 0.5)
-			payload[tostring(player.UserId)] = {
-				username = player.Name,
-				display_name = player.DisplayName,
-				playtime_seconds = seconds,
-				playtime_formatted = formatTime(seconds),
-				session_seconds = math.max(0, now - session.joinUnix),
-				last_seen = now,
-				server_job_id = game.JobId,
-			}
-			count += 1
-		end
-	end
-
-	return payload, count
-end
-
-local function sendPlaytimeUpdate()
-	local payload, count = buildPayload()
-	if count == 0 then
+local function postPayload(payload)
+	if next(payload) == nil then
 		return false
 	end
 
@@ -145,16 +139,58 @@ local function sendPlaytimeUpdate()
 	return anyOk
 end
 
+local function buildPayload()
+	local payload = {}
+	local count = 0
+	local now = os.time()
+
+	for player, session in pairs(sessions) do
+		if player.Parent then
+			payload[tostring(player.UserId)] = entryFor(player, session, now, true)
+			count += 1
+		end
+	end
+
+	return payload, count
+end
+
+local function sendPlaytimeUpdate()
+	local payload, count = buildPayload()
+	if count == 0 then
+		return false
+	end
+	return postPayload(payload)
+end
+
 local function onPlayerAdded(player)
 	task.spawn(function()
 		loadPlayer(player)
+		task.wait(1)
+		if sessions[player] and player.Parent then
+			local now = os.time()
+			postPayload({
+				[tostring(player.UserId)] = entryFor(player, sessions[player], now, true),
+			})
+		end
 	end)
 end
 
 local function onPlayerRemoving(player)
-	savePlayer(player)
+	local session = sessions[player]
+	if not session then
+		return
+	end
+
+	local seconds = savePlayer(player)
+	session._finalSeconds = seconds
+	local now = os.time()
+	local leavePayload = {
+		[tostring(player.UserId)] = entryFor(player, session, now, false),
+	}
 	sessions[player] = nil
-	task.defer(sendPlaytimeUpdate)
+	task.spawn(function()
+		postPayload(leavePayload)
+	end)
 end
 
 Players.PlayerAdded:Connect(onPlayerAdded)
@@ -165,10 +201,14 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 game:BindToClose(function()
-	for player in pairs(sessions) do
-		savePlayer(player)
+	local now = os.time()
+	local payload = {}
+	for player, session in pairs(sessions) do
+		local seconds = savePlayer(player)
+		session._finalSeconds = seconds
+		payload[tostring(player.UserId)] = entryFor(player, session, now, false)
 	end
-	sendPlaytimeUpdate()
+	postPayload(payload)
 	if not RunService:IsStudio() then
 		task.wait(3)
 	end

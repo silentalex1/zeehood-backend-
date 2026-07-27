@@ -17,6 +17,8 @@ app.use(express.static(path.join(__dirname, 'forgot password')));
 
 const ACCOUNTS_FILE = path.join(__dirname, 'accounts.json');
 const BANS_FILE = path.join(__dirname, 'bans.json');
+const PLAYTIME_FILE = path.join(__dirname, 'playtime.json');
+const STALE_SECONDS = 45;
 
 function loadAccounts() {
     try {
@@ -62,6 +64,67 @@ function saveBans(bans) {
     }
 }
 
+function loadPlaytime() {
+    try {
+        if (fs.existsSync(PLAYTIME_FILE)) {
+            const data = fs.readFileSync(PLAYTIME_FILE, 'utf8');
+            if (data.trim()) {
+                return JSON.parse(data);
+            }
+        }
+    } catch (error) {
+        console.error('Error loading playtime:', error);
+    }
+    return {};
+}
+
+function savePlaytime(data) {
+    try {
+        fs.writeFileSync(PLAYTIME_FILE, JSON.stringify(data, null, 2));
+    } catch (error) {
+        console.error('Error saving playtime:', error);
+    }
+}
+
+function formatTime(seconds) {
+    seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+    const days = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const secs = seconds % 60;
+    if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+    if (hours > 0) return `${hours}h ${minutes}m ${secs}s`;
+    if (minutes > 0) return `${minutes}m ${secs}s`;
+    return `${secs}s`;
+}
+
+function getActivePlayers(now = Math.floor(Date.now() / 1000)) {
+    return Object.entries(playtimeData)
+        .filter(([, p]) => p && p.online !== false && (now - (Number(p.last_seen) || 0)) <= STALE_SECONDS)
+        .map(([userId, p]) => ({
+            userId,
+            username: p.username,
+            display_name: p.display_name || p.username,
+            playtime: p.playtime_formatted || formatTime(p.playtime_seconds),
+            playtime_seconds: p.playtime_seconds || 0,
+            session_seconds: p.session_seconds || 0,
+            session_formatted: formatTime(p.session_seconds || 0),
+            last_seen: p.last_seen,
+            online: true
+        }))
+        .sort((a, b) => (b.playtime_seconds || 0) - (a.playtime_seconds || 0));
+}
+
+function refreshActivePlayers() {
+    activePlayers = getActivePlayers();
+    playerCountData = {
+        ...playerCountData,
+        current_players: activePlayers.length,
+        status: activePlayers.length > 0 ? 'Online' : playerCountData.status
+    };
+    return activePlayers;
+}
+
 let playerCountData = {
     current_players: 0,
     max_players: 50,
@@ -77,8 +140,17 @@ let gameInfoData = {
     playing: 0
 };
 
-let playtimeData = {};
-let activePlayers = [];
+let playtimeData = loadPlaytime();
+let activePlayers = refreshActivePlayers();
+let playtimeSaveTimer = null;
+
+function schedulePlaytimeSave() {
+    if (playtimeSaveTimer) return;
+    playtimeSaveTimer = setTimeout(() => {
+        playtimeSaveTimer = null;
+        savePlaytime(playtimeData);
+    }, 2000);
+}
 
 app.post('/api/create-account', (req, res) => {
     const { username, password } = req.body;
@@ -124,11 +196,11 @@ app.post('/api/ban', (req, res) => {
     
     const bans = loadBans();
     
-    if (bans.bans.find(b => b.userId === roblox_user)) {
+    if (bans.bans.find(b => b.userId === roblox_user || String(b.userId) === String(roblox_user))) {
         return res.status(400).json({ error: 'User is already banned' });
     }
     
-    bans.bans.push({ userId: roblox_user, reason: 'Banned via admin panel', timestamp: Date.now() });
+    bans.bans.push({ userId: String(roblox_user), reason: 'Banned via admin panel', timestamp: Date.now() });
     saveBans(bans);
     
     res.json({ success: true, message: 'User banned successfully' });
@@ -143,7 +215,7 @@ app.post('/api/unban', (req, res) => {
     
     const bans = loadBans();
     const originalLength = bans.bans.length;
-    bans.bans = bans.bans.filter(b => b.userId !== roblox_user);
+    bans.bans = bans.bans.filter(b => String(b.userId) !== String(roblox_user));
     
     if (bans.bans.length === originalLength) {
         return res.status(400).json({ error: 'User is not banned' });
@@ -164,6 +236,7 @@ app.post('/api/unban-all', (req, res) => {
 });
 
 app.get('/api/player-count', (req, res) => {
+    refreshActivePlayers();
     res.json(playerCountData);
 });
 
@@ -173,7 +246,7 @@ app.get('/api/game-info', (req, res) => {
 
 app.get('/api/recent-bans', (req, res) => {
     const bans = loadBans();
-    res.json({ bans: bans.bans.slice(-10) });
+    res.json({ bans: bans.bans.slice().reverse() });
 });
 
 app.get('/api/status', (req, res) => {
@@ -216,55 +289,42 @@ app.post('/api/playtime/update', (req, res) => {
             const incoming = Number(entry.playtime_seconds) || 0;
             const existing = playtimeData[userId];
             const existingSeconds = existing ? (Number(existing.playtime_seconds) || 0) : 0;
-            if (!existing || incoming >= existingSeconds) {
-                playtimeData[userId] = {
-                    ...existing,
-                    ...entry,
-                    playtime_seconds: Math.max(incoming, existingSeconds),
-                    playtime_formatted: entry.playtime_formatted || existing?.playtime_formatted || '0s',
-                    last_seen: entry.last_seen || now
-                };
-            } else if (existing) {
-                playtimeData[userId] = {
-                    ...existing,
-                    username: entry.username || existing.username,
-                    display_name: entry.display_name || existing.display_name,
-                    last_seen: entry.last_seen || now,
-                    server_job_id: entry.server_job_id || existing.server_job_id
-                };
-            }
+            const mergedSeconds = Math.max(incoming, existingSeconds);
+            const isOnline = entry.online !== false && (Number(entry.last_seen) || 0) > 0;
+
+            playtimeData[userId] = {
+                ...existing,
+                username: entry.username || existing?.username,
+                display_name: entry.display_name || existing?.display_name || entry.username,
+                playtime_seconds: mergedSeconds,
+                playtime_formatted: entry.playtime_formatted || formatTime(mergedSeconds),
+                session_seconds: isOnline ? (Number(entry.session_seconds) || 0) : 0,
+                last_seen: isOnline ? (entry.last_seen || now) : 0,
+                online: isOnline,
+                server_job_id: entry.server_job_id || existing?.server_job_id
+            };
         }
-        const STALE_SECONDS = 45;
-        activePlayers = Object.entries(playtimeData)
-            .filter(([, p]) => p && (now - (Number(p.last_seen) || 0)) <= STALE_SECONDS)
-            .map(([userId, p]) => ({
-                userId,
-                username: p.username,
-                display_name: p.display_name || p.username,
-                playtime: p.playtime_formatted,
-                playtime_seconds: p.playtime_seconds,
-                session_seconds: p.session_seconds || 0,
-                last_seen: p.last_seen
-            }));
+        refreshActivePlayers();
+        schedulePlaytimeSave();
     }
     res.json({ status: 'success', players: activePlayers.length });
 });
 
 app.get('/api/active-players', (req, res) => {
-    const now = Math.floor(Date.now() / 1000);
-    const STALE_SECONDS = 45;
+    res.json({ players: refreshActivePlayers() });
+});
+
+app.get('/api/playtime/all', (req, res) => {
     const players = Object.entries(playtimeData)
-        .filter(([, p]) => p && (now - (Number(p.last_seen) || 0)) <= STALE_SECONDS)
         .map(([userId, p]) => ({
             userId,
             username: p.username,
             display_name: p.display_name || p.username,
-            playtime: p.playtime_formatted,
-            playtime_seconds: p.playtime_seconds,
-            session_seconds: p.session_seconds || 0,
-            last_seen: p.last_seen
-        }));
-    activePlayers = players;
+            playtime: p.playtime_formatted || formatTime(p.playtime_seconds),
+            playtime_seconds: p.playtime_seconds || 0,
+            online: p.online !== false && (Math.floor(Date.now() / 1000) - (Number(p.last_seen) || 0)) <= STALE_SECONDS
+        }))
+        .sort((a, b) => (b.playtime_seconds || 0) - (a.playtime_seconds || 0));
     res.json({ players });
 });
 
@@ -272,14 +332,14 @@ app.post('/api/playtime', (req, res) => {
     const { roblox_username, roblox_user } = req.body || {};
     const now = Math.floor(Date.now() / 1000);
     for (const [userId, data] of Object.entries(playtimeData)) {
-        const nameMatch = roblox_username && data.username === roblox_username;
+        const nameMatch = roblox_username && data.username && data.username.toLowerCase() === String(roblox_username).toLowerCase();
         const idMatch = roblox_user && String(userId) === String(roblox_user);
         if (nameMatch || idMatch) {
-            const active = (now - (Number(data.last_seen) || 0)) <= 45;
+            const active = data.online !== false && (now - (Number(data.last_seen) || 0)) <= STALE_SECONDS;
             return res.json({
-                playtime: data.playtime_formatted,
+                playtime: data.playtime_formatted || formatTime(data.playtime_seconds),
                 seconds: data.playtime_seconds,
-                session_seconds: data.session_seconds || 0,
+                session_seconds: active ? (data.session_seconds || 0) : 0,
                 active,
                 userId
             });
@@ -291,7 +351,7 @@ app.post('/api/playtime', (req, res) => {
 app.post('/api/player-count/update', (req, res) => {
     const { universe_id, current_players, max_players, status } = req.body;
     playerCountData = {
-        current_players: current_players || playerCountData.current_players,
+        current_players: current_players ?? playerCountData.current_players,
         max_players: max_players || playerCountData.max_players,
         status: status || playerCountData.status
     };
@@ -314,8 +374,8 @@ app.post('/api/roblox/events', (req, res) => {
     
     if (Server) {
         playerCountData = {
-            current_players: Server.Players || playerCountData.current_players,
-            max_players: playerCountData.max_players,
+            current_players: Server.Players ?? playerCountData.current_players,
+            max_players: Server.MaxPlayers || playerCountData.max_players,
             status: 'Online'
         };
     }

@@ -27,6 +27,10 @@
                 <svg class="w-5 h-5 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
                 Dashboard
             </button>
+            <button onclick="showSection('active-players')" class="nav-btn w-full text-left px-5 py-3.5 rounded-xl transition-all flex items-center gap-4 font-medium text-sm">
+                <svg class="w-5 h-5 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+                Active Players
+            </button>
             <button onclick="showSection('banned-users')" class="nav-btn w-full text-left px-5 py-3.5 rounded-xl transition-all flex items-center gap-4 font-medium text-sm">
                 <svg class="w-5 h-5 opacity-70" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
                 Banned Users
@@ -126,6 +130,38 @@
                                 <span class="text-gray-400 text-sm">Active Servers</span>
                                 <span id="activeServers" class="text-sm font-semibold text-gray-200">0</span>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-gray-900/40 backdrop-blur-xl rounded-2xl border border-gray-800/60 shadow-xl overflow-hidden">
+                    <div class="p-6 border-b border-gray-800/60 bg-gray-900/50 flex justify-between items-center">
+                        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Live Players</h3>
+                        <span id="livePlayerBadge" class="px-3 py-1 rounded-md text-xs font-semibold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">0 online</span>
+                    </div>
+                    <div id="dashboardPlayersList" class="divide-y divide-gray-800/60 max-h-[320px] overflow-y-auto p-2">
+                        <div class="p-8 text-center">
+                            <p class="text-sm text-gray-500">Waiting for tracker data...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="active-players-section" class="section hidden fade-in">
+                <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4">
+                    <h2 class="text-3xl font-bold text-white tracking-tight">Active Players</h2>
+                    <button onclick="fetchActivePlayers()" class="w-full sm:w-auto px-6 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-semibold rounded-xl transition-all shadow-lg shadow-indigo-500/20">
+                        Refresh
+                    </button>
+                </div>
+                <div class="bg-gray-900/40 backdrop-blur-xl rounded-2xl border border-gray-800/60 shadow-xl overflow-hidden">
+                    <div class="p-6 border-b border-gray-800/60 bg-gray-900/50">
+                        <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider">Currently Online</h3>
+                    </div>
+                    <div id="activePlayersList" class="divide-y divide-gray-800/60 max-h-[600px] overflow-y-auto p-2">
+                        <div class="p-8 text-center">
+                            <div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+                            <p class="text-sm text-gray-500">Loading players...</p>
                         </div>
                     </div>
                 </div>
